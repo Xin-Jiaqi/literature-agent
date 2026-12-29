@@ -228,6 +228,7 @@ def _setup(tmp):
     lwf.PACKAGE_DIR = package_root
     lwf.A_QUEUE_PATH = os.path.join(tmp, "a_queue.jsonl")
     lov.OVERVIEW_DIR = os.path.join(vault_lit, "每日文献")
+    os.environ["LITAGENT_OVERVIEW_DIR"] = lov.OVERVIEW_DIR
     lov.HANDOFF_DIR = os.path.join(lov.OVERVIEW_DIR, "_ChatGPT交接")
     lov.DIRECTION_FEEDBACK_PATH = os.path.join(tmp, "direction_feedback_candidates.md")
     import la_zotero
@@ -295,6 +296,12 @@ def _setup(tmp):
 
 
 def run_all():
+    from unittest.mock import patch
+    with patch.dict(os.environ):
+        return _run_isolated()
+
+
+def _run_isolated():
     tmp = tempfile.mkdtemp(prefix="la_overview_test_")
     ok = True
     try:
