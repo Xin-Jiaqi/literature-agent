@@ -16,11 +16,11 @@ import shutil
 import sys
 import tempfile
 
-from la_priority import MUST, WEEKLY
-
 _T_BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _T_BASE)
 sys.path.insert(0, os.path.dirname(_T_BASE))
+
+from la_priority import MUST, WEEKLY
 
 RESULTS = []
 
@@ -249,18 +249,30 @@ def t12(tmp):
 @case(13, "Zotero cross-check read-only")
 def t13(tmp):
     import la_missed
-    from literature_config import DATA_ROOT
-    la_missed.ZOTERO_LIBRARY_PATH = os.path.join(DATA_ROOT, "zotero_library.json")
-    la_missed.ZOTERO_SNAPSHOT_PATH = os.path.join(DATA_ROOT, "zotero_snapshot.json")
-    z = la_missed.load_zotero()
-    assert len(z["lib"]) > 100 and z["pdf_keys"]
-    st, info = la_missed.zotero_state(z, {"title": "Fractional quantum ferroelectricity",
-                                          "doi": "10.1038/s41467-023-44453-y"})
-    assert st in ("in_zotero_read", "in_zotero_unread", "not_in_zotero")
-    st2, _ = la_missed.zotero_state(z, {"title": "Definitely not in library XYZ", "doi": "10.9999/nope"})
-    assert st2 == "not_in_zotero"
+    from pathlib import Path
+    from unittest.mock import patch
 
-
+    library = Path(tmp) / "library.json"
+    snapshot = Path(tmp) / "snapshot.json"
+    library.write_text(json.dumps([
+        {"key": "READ", "DOI": "10.1234/synthetic", "title": "Test paper", "tags": ["已读"]},
+        {"key": "NEW", "title": "Another paper", "tags": ["待读"]},
+    ]), encoding="utf-8")
+    snapshot.write_text(json.dumps({"items": [
+        {"data": {"itemType": "attachment", "contentType": "application/pdf", "parentItem": "READ"}},
+        {"data": {"itemType": "attachment", "contentType": "text/html", "parentItem": "NEW"}},
+    ]}), encoding="utf-8")
+    original = library.read_bytes(), snapshot.read_bytes()
+    with patch.object(la_missed, "ZOTERO_LIBRARY_PATH", str(library)), \
+         patch.object(la_missed, "ZOTERO_SNAPSHOT_PATH", str(snapshot)):
+        z = la_missed.load_zotero()
+        assert z["pdf_keys"] == {"READ"}
+        status, info = la_missed.zotero_state(z, {"doi": "10.1234/SYNTHETIC"})
+        assert status == "in_zotero_read" and info["pdf"] and info["key"] == "READ"
+        status, info = la_missed.zotero_state(z, {"title": "Another   PAPER"})
+        assert status == "in_zotero_unread" and not info["pdf"] and info["key"] == "NEW"
+        assert la_missed.zotero_state(z, {"title": "Missing"}) == ("not_in_zotero", None)
+    assert (library.read_bytes(), snapshot.read_bytes()) == original
 
 
 @case(16, "Zotero 自动建档 mock（Web API payload）")
@@ -355,6 +367,7 @@ def t15(tmp):
 
 
 def run_all():
+    RESULTS.clear()
     tmp = tempfile.mkdtemp(prefix="litagent-v2-test-")
     try:
         for n in range(1, 17):

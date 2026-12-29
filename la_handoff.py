@@ -27,6 +27,7 @@ STATE_PATH = os.environ.get(
 
 
 def _atomic_text(path, content):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), mode=0o700, exist_ok=True)
     tmp = path + f".tmp-{os.getpid()}"
     try:
         with open(tmp, "w", encoding="utf-8") as f:

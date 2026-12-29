@@ -1,0 +1,41 @@
+name: Offline regressions
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Run synthetic suites without a user library
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+          export PYTHONPATH="$PWD:$PWD/tests"
+          export LITAGENT_OVERVIEW_DIR="$HOME/external-overview"
+          python tests/la_daily_retry_test.py
+          python tests/la_overview_test.py
+          test ! -e "$LITAGENT_OVERVIEW_DIR"
+          python tests/la_overview_days_test.py
+          python tests/la_selftest_v2.py
+          python tests/la_zotero_auto_test.py
+          python -c 'from la_acceptance import run_acceptance_suite; assert all(r["ok"] for r in run_acceptance_suite().values())'
+      - name: Generate handoff in a new isolated directory
+        run: |
+          export LITAGENT_DB="$RUNNER_TEMP/empty.db"
+          export LITAGENT_HANDOFF_DIR="$RUNNER_TEMP/handoff"
+          python literature_agent.py handoff
+          for f in HANDOFF.md CODEX_HANDOFF.md PROJECT_STATE.json; do
+            test -s "$LITAGENT_HANDOFF_DIR/$f"
+          done
